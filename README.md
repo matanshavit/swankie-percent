@@ -30,6 +30,15 @@ The solver includes culling options to focus on well-known actors and popular fi
 
 Lower values = faster searches but might miss obscure connections. Higher values = more thorough but slower.
 
+## CLI
+
+There's also a command-line tool that automatically solves and plays puzzles via Playwright browser automation. See the [CLI README](./cli/README.md) for details.
+
+```bash
+# Play today's daily challenge
+swankie daily
+```
+
 ## Getting Started
 
 1. Get a [TMDB API key](https://www.themoviedb.org/settings/api)
