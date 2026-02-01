@@ -39,6 +39,8 @@ There's also a command-line tool that automatically solves and plays puzzles via
 swankie daily
 ```
 
+There's also a [Claude Code skill](./.claude/skills/swankie/SKILL.md) for solving puzzles via natural language.
+
 ## Getting Started
 
 1. Get a [TMDB API key](https://www.themoviedb.org/settings/api)
