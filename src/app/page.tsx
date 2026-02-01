@@ -6,9 +6,13 @@ import { PathDisplay } from '@/components/PathDisplay'
 import { ProgressDisplay } from '@/components/ProgressDisplay'
 import { DarkModeToggle } from '@/components/DarkModeToggle'
 import { AdvancedSettings, CullingOptions } from '@/components/AdvancedSettings'
+import { RateLimitIndicator } from '@/components/RateLimitIndicator'
+import { ApiKeyInput } from '@/components/ApiKeyInput'
 import { Movie, SolveProgress, SolveResult } from '@/types'
+import { useApiKey } from '@/hooks/useApiKey'
 
 export default function Home() {
+  const { apiKey } = useApiKey()
   const [startMovie, setStartMovie] = useState<Movie | null>(null)
   const [endMovie, setEndMovie] = useState<Movie | null>(null)
   const [mode, setMode] = useState<'direct' | 'swankie'>('swankie')
@@ -31,7 +35,7 @@ export default function Home() {
     setResult(null)
     setError(null)
 
-    const url = `/api/solve?start=${startMovie.id}&end=${endMovie.id}&mode=${mode}&all=${findAll}&castLimit=${cullingOptions.castLimit}&moviePercent=${cullingOptions.moviePercent}&movieFloor=${cullingOptions.movieFloor}`
+    const url = `/api/solve?start=${startMovie.id}&end=${endMovie.id}&mode=${mode}&all=${findAll}&castLimit=${cullingOptions.castLimit}&moviePercent=${cullingOptions.moviePercent}&movieFloor=${cullingOptions.movieFloor}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}`
     const eventSource = new EventSource(url)
 
     eventSource.addEventListener('progress', (e) => {
@@ -52,6 +56,8 @@ export default function Home() {
     eventSource.addEventListener('done', () => {
       setIsSearching(false)
       eventSource.close()
+      // Trigger re-fetch of rate limit
+      window.dispatchEvent(new Event('solve-complete'))
     })
 
     eventSource.onerror = () => {
@@ -59,18 +65,21 @@ export default function Home() {
       setError('Connection error')
       eventSource.close()
     }
-  }, [startMovie, endMovie, mode, findAll, cullingOptions])
+  }, [startMovie, endMovie, mode, findAll, cullingOptions, apiKey])
 
   return (
     <main className="min-h-screen bg-gray-100 dark:bg-gray-900 py-8">
       <div className="max-w-4xl mx-auto px-4">
         <div className="flex items-center justify-between mb-2">
-          <div className="w-10" /> {/* Spacer for centering */}
+          <div className="w-24" /> {/* Spacer for centering */}
           <h1 className="text-3xl font-bold text-center text-gray-900 dark:text-gray-100">Swankie % Solver</h1>
-          <DarkModeToggle />
+          <div className="flex items-center gap-3">
+            <RateLimitIndicator />
+            <DarkModeToggle />
+          </div>
         </div>
         <p className="text-center text-gray-600 dark:text-gray-400 mb-8">
-          Find the shortest path between two movies
+          Find the shortest path with Swankie between two movies
         </p>
 
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 mb-6">
@@ -111,8 +120,9 @@ export default function Home() {
             </button>
           </div>
 
-          <div className="mb-6">
+          <div className="space-y-4 mb-6">
             <AdvancedSettings value={cullingOptions} onChange={setCullingOptions} />
+            <ApiKeyInput />
           </div>
 
           <ProgressDisplay progress={progress} isSearching={isSearching} />

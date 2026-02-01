@@ -1,4 +1,4 @@
-import { TMDBClient, Movie, Person } from '../tmdb'
+import { Movie, Person } from '../tmdb'
 
 export interface NodeInfo {
   id: number
@@ -14,8 +14,16 @@ export interface GraphOptions {
   movieFloor?: number
 }
 
+// Interface for TMDB client methods used by MovieGraph
+export interface TMDBClientInterface {
+  getMovieCredits(movieId: number, limit?: number): Promise<Person[]>
+  getPersonMovies(personId: number, options: { limit?: number; percent?: number; floor?: number }): Promise<Movie[]>
+  getMovie(movieId: number): Promise<Movie>
+  getPerson(personId: number): Promise<Person>
+}
+
 export class MovieGraph {
-  private client: TMDBClient
+  private client: TMDBClientInterface
   private options: GraphOptions
 
   // Adjacency list: nodeId -> Set of neighbor nodeIds
@@ -25,7 +33,7 @@ export class MovieGraph {
   // Track explored nodes (neighbors fetched)
   explored: Set<string> = new Set()
 
-  constructor(client: TMDBClient, options: GraphOptions = {}) {
+  constructor(client: TMDBClientInterface, options: GraphOptions = {}) {
     this.client = client
     this.options = options
   }

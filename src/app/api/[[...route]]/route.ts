@@ -1,9 +1,10 @@
 import { Hono } from 'hono'
 import { handle } from 'hono/vercel'
 import { streamSSE } from 'hono/streaming'
-import { TMDBClient } from '@/lib/tmdb'
+import { createCachedClient } from '@/lib/tmdb/cached-client'
 import { MovieGraph } from '@/lib/graph'
 import { SwankieSolver, NOMADLAND_ID } from '@/lib/solver'
+import { checkRateLimit, incrementRateLimit, isUnlimitedMode } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60 // Allow longer execution for BFS
@@ -12,6 +13,16 @@ const app = new Hono().basePath('/api')
 
 app.get('/health', (c) => c.json({ status: 'ok' }))
 
+// Rate limit check endpoint
+app.get('/rate-limit', (c) => {
+  if (isUnlimitedMode()) {
+    return c.json({ unlimited: true, remaining: Infinity })
+  }
+
+  const { remaining, resetAt } = checkRateLimit(c)
+  return c.json({ remaining, resetAt, limit: 10 })
+})
+
 // Movie search endpoint
 app.get('/search', async (c) => {
   const query = c.req.query('q')
@@ -19,7 +30,8 @@ app.get('/search', async (c) => {
     return c.json({ error: 'Missing query parameter' }, 400)
   }
 
-  const client = new TMDBClient()
+  const userApiKey = c.req.header('X-TMDB-API-Key')
+  const client = createCachedClient(userApiKey || undefined)
   const movies = await client.searchMovie(query)
   return c.json({ movies })
 })
@@ -40,8 +52,25 @@ app.get('/solve', async (c) => {
     return c.json({ error: 'Invalid movie IDs' }, 400)
   }
 
+  // Check for user-provided API key (header or query param for SSE)
+  const userApiKey = c.req.header('X-TMDB-API-Key') || c.req.query('apiKey')
+  const usingOwnKey = !!userApiKey
+
+  // Check rate limit before processing (skip if using own key)
+  if (!usingOwnKey && !isUnlimitedMode()) {
+    const { allowed } = checkRateLimit(c)
+    if (!allowed) {
+      return c.json({
+        error: 'Rate limit exceeded. Try again later or use your own TMDB API key.',
+        remaining: 0
+      }, 429)
+    }
+    // Increment rate limit BEFORE streaming (so cookie can be set in headers)
+    incrementRateLimit(c)
+  }
+
   return streamSSE(c, async (stream) => {
-    const client = new TMDBClient()
+    const client = createCachedClient(userApiKey || undefined)
     const graph = new MovieGraph(client, {
       castLimit: isNaN(castLimitParam) ? 20 : Math.max(1, Math.min(50, castLimitParam)),
       moviePercent: isNaN(moviePercentParam) ? 0.5 : Math.max(0.1, Math.min(1, moviePercentParam)),
